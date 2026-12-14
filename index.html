@@ -684,7 +684,7 @@
           + 'https://malcom-nishijima.github.io/RST-13B-adjust/ （スマホ・PC どちらでも可）か、社内の PC なら https://malcom-x/rst13b/adjust.html で開いてください。';
     else if (!hasSerial && hasBle) msg = 'このブラウザでは USB 接続は使えません。「Bluetoothで接続」を使ってください。';
     else if (hasSerial && !hasBle) msg = 'このブラウザでは Bluetooth は使えません。「USBで接続」を使ってください。';
-    else if (!hasSerial && !hasBle) msg = 'このブラウザでは USB と Bluetooth が使えません。PC は Chrome か Edge、スマホは Android の Chrome で開いてください（iPhone・iPad は非対応）。';
+    else if (!hasSerial && !hasBle) msg = 'このブラウザでは USB と Bluetooth が使えません。PC は Chrome か Edge、Android は Chrome、iPhone・iPad は Bluetooth に対応したブラウザ「Bluefy」で開いてください。';
     if (msg) { $('warn').style.display = 'block'; $('warn').textContent = msg; }
   }
   setState(null);
