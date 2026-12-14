@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RST-13B調整プログラム Ver.1.02</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #fff; --line: #e2e2dc; --text: #1f1f1c; --sub: #6b6b66; --mute: #9a9a94;
+    --acc: #185fa5; --acc-bg: #e6f1fb; --ok: #2f6b10; --ok-bg: #eaf3de; --warn: #854f0b; --warn-bg: #faeeda;
+    --err: #a32d2d; --err-bg: #fcebeb; --mono: Consolas, "MS Gothic", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 4px 0 12px; }
+  h1 small { font-size: 13px; color: var(--sub); font-weight: 400; margin-left: 8px; }
+  .sec { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; }
+  .sh { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+  .sh .sp { flex: 1; }
+  .sh label { font-weight: 400; font-size: 14px; }
+  .note { font-size: 12px; color: var(--sub); margin-top: 6px; }
+  button { font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid #b9b9b2; background: #fff; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #f0f0ec; }
+  button.pri { background: var(--text); color: #fff; border-color: var(--text); }
+  button.pri:hover { background: #3c3c3c; }
+  button:disabled { opacity: .45; cursor: default; }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .bar .sp { flex: 1; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #c8c8c2; display: inline-block; margin-right: 6px; }
+  .dot.on { background: #3b8b1a; }
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .tile { background: #f1efe8; border-radius: 8px; padding: 8px 10px; }
+  .tile .n { font-size: 12px; color: var(--sub); }
+  .tile .t { font-size: 22px; font-weight: 600; white-space: nowrap; }
+  .tile .v { font-family: var(--mono); font-size: 12px; color: var(--sub); }
+  .tile.pt { background: var(--acc-bg); }
+  .tile.pt .n, .tile.pt .t, .tile.pt .v { color: var(--acc); }
+  .tile.na .t { color: var(--mute); font-weight: 400; }
+  .tile.bad .t { color: var(--warn); }
+  table.t { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+  table.t th { font-weight: 400; color: var(--sub); text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  table.t td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.t tr.na td { color: var(--mute); }
+  .num { font-family: var(--mono); font-size: 12.5px; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 6px; white-space: nowrap; }
+  .b-ok { background: var(--ok-bg); color: var(--ok); }
+  .b-no { background: #f1efe8; color: var(--sub); }
+  .b-warn { background: var(--warn-bg); color: var(--warn); }
+  .b-err { background: var(--err-bg); color: var(--err); }
+  .b-run { background: var(--acc-bg); color: var(--acc); }
+  #log { height: 220px; overflow: auto; background: #1e1e1c; color: #ddd; font: 12px/1.5 var(--mono); padding: 8px; border-radius: 6px; margin: 0; white-space: pre-wrap; }
+  #log .tx { color: #8cc4ff; } #log .sys { color: #b8e08c; } #log .err { color: #ff9b9b; } #log .ts { color: #888; }
+  input[type=text] { font: inherit; padding: 4px 8px; border: 1px solid #b9b9b2; border-radius: 6px; }
+  .warnbox { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; display: none; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .modal { background: #fff; border-radius: 10px; padding: 16px 20px; width: min(680px, 94vw); max-height: 90vh; overflow: auto; }
+  .modal h2 { font-size: 16px; margin: 0 0 6px; }
+  .modal .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .diff { background: var(--warn-bg); }
+
+  /* ---- スマホ (幅640px以下) ---- */
+  @media (max-width: 640px) {
+    body { font-size: 15px; }
+    .wrap { padding: 10px; }
+    h1 { font-size: 18px; }
+    .sec { padding: 10px 12px; }
+    .sh { flex-wrap: wrap; }
+    button { font-size: 15px; padding: 8px 14px; }
+    .bar .sp { display: none; }
+    #devinfo { width: 100%; }
+    /* 温度: PTを先頭に横いっぱい、未実装のチャンネルは出さない */
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile.pt { grid-column: 1 / -1; order: -1; }
+    .tile.na { display: none; }
+    .tile .t { font-size: 24px; }
+    /* 補正表: 1チャンネルを1枚のカードにする */
+    .sec > table.t, .sec > table.t tbody, .sec > table.t tr, .sec > table.t td { display: block; width: auto; }
+    .sec > table.t thead, .sec > table.t colgroup { display: none; }
+    .sec > table.t tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .sec > table.t tr.na { display: none; }
+    .sec > table.t td { border: 0; padding: 0; }
+    .sec > table.t td:nth-child(1) { grid-column: 1 / -1; font-weight: 600; font-size: 16px; }
+    .sec > table.t td:nth-child(2)::before { content: "補正前 "; }
+    .sec > table.t td:nth-child(3)::before { content: "補正後 "; }
+    .sec > table.t td:nth-child(6)::before { content: "オフセット "; }
+    .sec > table.t td:nth-child(7)::before { content: "ゲイン "; }
+    .sec > table.t td:nth-child(2)::before, .sec > table.t td:nth-child(3)::before,
+    .sec > table.t td:nth-child(6)::before, .sec > table.t td:nth-child(7)::before { font-family: "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif; color: var(--sub); font-size: 12px; }
+    .sec > table.t td:nth-child(4) button, .sec > table.t td:nth-child(5) button { width: 100%; }
+    .sec > table.t td:nth-child(8) { grid-column: 1 / -1; }
+    #log { height: 160px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">RST-13B調整プログラム <small id="ver"></small></h1>
+  <div class="warnbox" id="warn"></div>
+
+  <!-- 接続 -->
+  <div class="sec bar">
+    <button class="pri" id="btnUsb">USBで接続</button>
+    <button class="pri" id="btnBle">Bluetoothで接続</button>
+    <button id="btnDisc" disabled>切断</button>
+    <span><span class="dot" id="dot"></span><span id="stat">未接続</span></span>
+    <span class="sp"></span>
+    <span id="devinfo" style="color:var(--sub)">ファーム: -</span>
+  </div>
+
+  <!-- 現在の温度 -->
+  <div class="sec">
+    <div class="sh">現在の温度<span class="sp"></span>
+      <label><input type="checkbox" id="optCj"> PTの冷接点補正を入れる</label>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="note" id="cjnote">熱電対は0℃基準の温度です（基準電圧発生器の冷接点補償オフのときと同じ）。</div>
+  </div>
+
+  <!-- 熱電対の補正 -->
+  <div class="sec">
+    <div class="sh">熱電対の補正（基準電圧発生器、冷接点補償オフ）</div>
+    <table class="t">
+      <colgroup><col style="width:52px"><col style="width:110px"><col style="width:110px"><col style="width:100px"><col style="width:118px"><col><col><col style="width:150px"></colgroup>
+      <thead><tr><th>CH</th><th>補正前</th><th>補正後</th><th>0℃ (0mV)</th><th>500℃ (<span id="spanMv"></span>mV)</th><th>オフセット</th><th>ゲイン</th><th>状態</th></tr></thead>
+      <tbody id="tcRows"></tbody>
+    </table>
+    <div class="note">ボタンを押すと6秒間測定し（最初の1秒は捨てる）、終わったら自動でFlashに保存します。0℃補正を先に、500℃補正をあとに行ってください。</div>
+  </div>
+
+  <!-- PTの補正 -->
+  <div class="sec">
+    <div class="sh">PTの補正（ダイヤル抵抗器）</div>
+    <table class="t">
+      <colgroup><col style="width:52px"><col style="width:110px"><col style="width:110px"><col style="width:100px"><col style="width:118px"><col><col><col style="width:150px"></colgroup>
+      <thead><tr><th>CH</th><th>補正前</th><th>補正後</th><th>0℃ (<span id="ptR1"></span>Ω)</th><th>100℃ (<span id="ptR2"></span>Ω)</th><th>オフセット</th><th>ゲイン</th><th>状態</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>PT</td><td class="num" id="ptRaw">-</td><td class="num" id="ptNow">-</td>
+          <td><button id="btnPtZ">0℃補正</button></td>
+          <td><button id="btnPtS">100℃補正</button></td>
+          <td class="num" id="ptOff">-</td><td class="num" id="ptGain">-</td><td id="ptStat">-</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="note">PT1を外して、そのパッドにダイヤル抵抗器をつないでください。2点とも補正すると、2点の値からオフセットとゲインを計算します。</div>
+  </div>
+
+  <!-- ファイル -->
+  <div class="sec bar">
+    <b>補正値ファイル</b>
+    <span class="sp"></span>
+    <button id="btnFileSave">ファイルに保存</button>
+    <button id="btnFileLoad">ファイルから読み込み</button>
+    <button id="btnClr">補正値をすべて消す</button>
+    <input type="file" id="fileIn" accept=".json,application/json" style="display:none">
+  </div>
+
+  <!-- ログ -->
+  <div class="sec">
+    <div class="sh">ログ<span class="sp"></span>
+      <label><input type="checkbox" id="optData"> データ行($D)も表示</label>
+      <button id="btnLogClear">クリア</button>
+      <button id="btnLogSave">ログ保存</button>
+    </div>
+    <pre id="log"></pre>
+    <div class="bar" style="margin-top:8px">
+      <input type="text" id="txt" style="flex:1" placeholder="コマンド (例: D = 診断、R = 補正値を読む)">
+      <button id="btnSend">送信</button>
+    </div>
+  </div>
+</div>
+
+<!-- ファイル読み込みの確認 -->
+<div class="modal-bg" id="mBg">
+  <div class="modal">
+    <h2>Flashに上書きしますか？</h2>
+    <div id="mFile" style="color:var(--sub);font-size:13px;margin-bottom:8px"></div>
+    <table class="t" id="mTable"></table>
+    <div class="note">色の付いた行が、今のFlashの値と違う項目です。</div>
+    <div class="btns"><button id="mNo">キャンセル</button><button class="pri" id="mYes">上書きする</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---- 定数 ----
+  const APP_VER   = '1.02';
+  const NCH_MAX   = 8;
+  const TC_SPAN_MV = 20.644;          // K型 500℃ (NIST, 0℃基準)
+  const PT_R1 = 100.00, PT_R2 = 138.51;   // Pt100 0℃ / 100℃ (138.5055Ω)
+  const SPP_SERVICE = '4880c12c-fdcb-4077-8920-a450d7f9b907';
+  const SPP_DATA    = 'fec26ec4-6d71-4442-9f81-55bc21d658d6';
+  const USB_BAUD    = 115200;
+  const NG_TEXT = {
+    BUSY: 'ほかの補正を測定中です', NA: 'このチャンネルは基板にありません', 'ADC-NG': 'ADCと通信できません',
+    OPEN: '入力が開放（断線）しています', NODATA: 'データがありません', VALUE: '値が正しくありません',
+    RANGE: '補正の比が±10%を超えました（基準値の設定や接続を確認してください）', GAIN: 'ゲインの値が範囲外です',
+    UNKNOWN: 'ファームが知らないコマンドです'
+  };
+
+  const $ = id => document.getElementById(id);
+  const dec = new TextDecoder(), enc = new TextEncoder();
+
+  document.title = `RST-13B調整プログラム Ver.${APP_VER}`;
+  $('ver').textContent = `Ver.${APP_VER}`;
+  $('spanMv').textContent = TC_SPAN_MV.toFixed(3);
+  $('ptR1').textContent = PT_R1.toFixed(2);
+  $('ptR2').textContent = PT_R2.toFixed(2);
+
+  // ---- 状態 ----
+  let mode = null, port = null, reader = null, writer = null, keepReading = false;
+  let bleDevice = null, bleChar = null;
+  let rxBuf = '';
+  let dev = { fw: null, nch: 0 };
+  let data = { v: Array(NCH_MAX).fill(null), st: Array(NCH_MAX).fill('NA'), ptR: null, ptT: null };
+  let cal = null;                     // $C の内容
+  let busy = null;                    // { cmd, sec, total }
+  let lastResult = {};                // cmd -> { ok, text }
+  let waiters = [];
+  let logPlain = [];
+
+  // ---- K型 (NIST ITS-90) ----
+  const K_EMF_NEG = [0, 3.94501280250e-2, 2.36223735980e-5, -3.28589067840e-7, -4.99048287770e-9,
+    -6.75090591730e-11, -5.74103274280e-13, -3.10888728940e-15, -1.04516093650e-17, -1.98892668780e-20, -1.63226974860e-23];
+  const K_EMF_POS = [-1.76004136860e-2, 3.89212049750e-2, 1.85587700320e-5, -9.94575928740e-8, 3.18409457190e-10,
+    -5.60728448890e-13, 5.60750590590e-16, -3.20207200030e-19, 9.71511471520e-23, -1.21047212750e-26];
+  const K_INV_NEG = [0, 2.5173462e1, -1.1662878, -1.0833638, -8.9773540e-1, -3.7342377e-1, -8.6632643e-2, -1.0450598e-2, -5.1920577e-4];
+  const K_INV_MID = [0, 2.508355e1, 7.860106e-2, -2.503131e-1, 8.315270e-2, -1.228034e-2, 9.804036e-4, -4.413030e-5, 1.057734e-6, -1.052755e-8];
+  const K_INV_HIGH = [-1.318058e2, 4.830222e1, -1.646031, 5.464731e-2, -9.650715e-4, 8.802193e-6, -3.110810e-8];
+  const poly = (c, x) => c.reduceRight((y, a) => y * x + a, 0);
+  function kEmf(t) {
+    if (t < 0) return poly(K_EMF_NEG, t);
+    const d = t - 126.9686;
+    return poly(K_EMF_POS, t) + 0.1185976 * Math.exp(-1.183432e-4 * d * d);
+  }
+  function kTemp(mv) {                 // 範囲外は null
+    if (mv < -5.891 || mv > 54.886) return null;
+    if (mv < 0) return poly(K_INV_NEG, mv);
+    if (mv < 20.644) return poly(K_INV_MID, mv);
+    return poly(K_INV_HIGH, mv);
+  }
+
+  // ---- 画面の組み立て ----
+  function buildUi() {
+    const tiles = $('tiles');
+    for (let i = 0; i < NCH_MAX; i++) {
+      const d = document.createElement('div');
+      d.className = 'tile na'; d.id = 'tile' + i;
+      d.innerHTML = `<div class="n">CH${i + 1}</div><div class="t">なし</div><div class="v">&nbsp;</div>`;
+      tiles.appendChild(d);
+      if (i === 3) {
+        const p = document.createElement('div');
+        p.className = 'tile pt'; p.id = 'tilePt';
+        p.innerHTML = '<div class="n">PT（冷接点）</div><div class="t">-</div><div class="v">&nbsp;</div>';
+        tiles.appendChild(p);
+      }
+    }
+    const tb = $('tcRows');
+    for (let i = 0; i < NCH_MAX; i++) {
+      const tr = document.createElement('tr');
+      tr.id = 'row' + i;
+      tr.innerHTML = `<td>CH${i + 1}</td><td class="num" id="raw${i}">-</td><td class="num" id="now${i}">-</td>
+        <td><button data-ch="${i}" data-k="z">0℃補正</button></td>
+        <td><button data-ch="${i}" data-k="s">500℃補正</button></td>
+        <td class="num" id="off${i}">-</td><td class="num" id="gain${i}">-</td><td id="st${i}">-</td>`;
+      tb.appendChild(tr);
+    }
+    tb.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      calTc(+b.dataset.ch, b.dataset.k);
+    });
+  }
+
+  function fmt(x, d) { return (x === null || x === undefined || !isFinite(x)) ? '-' : x.toFixed(d); }
+  function badge(cls, text) { return `<span class="badge ${cls}">${text}</span>`; }
+
+  function render() {
+    const cjOn = $('optCj').checked;
+    const cjT = data.ptT;
+    $('cjnote').textContent = cjOn
+      ? '熱電対はPTの温度で冷接点補正した温度です。'
+      : '熱電対は0℃基準の温度です（基準電圧発生器の冷接点補償オフのときと同じ）。';
+    for (let i = 0; i < NCH_MAX; i++) {
+      const el = $('tile' + i), st = data.st[i], v = data.v[i];
+      const t = el.querySelector('.t'), vv = el.querySelector('.v');
+      el.className = 'tile';
+      if (i >= dev.nch || st === 'NA') { el.classList.add('na'); t.textContent = 'なし'; vv.textContent = '未実装'; continue; }
+      if (st !== 'OK') {
+        el.classList.add('bad');
+        t.textContent = st === 'OPEN' ? 'OPEN' : st === 'NG' ? 'ADC異常' : 'データなし';
+        vv.textContent = '-----'; continue;
+      }
+      let temp;
+      if (cjOn) temp = (cjT === null) ? null : kTemp(v + kEmf(cjT));
+      else temp = kTemp(v);
+      if (temp === null) { el.classList.add('bad'); t.textContent = (cjOn && cjT === null) ? 'PT異常' : '範囲外'; }
+      else t.textContent = temp.toFixed(2) + ' ℃';
+      vv.textContent = v.toFixed(4) + ' mV';
+    }
+    const pt = $('tilePt');
+    pt.querySelector('.t').textContent = data.ptT === null ? '-' : data.ptT.toFixed(2) + ' ℃';
+    pt.querySelector('.v').textContent = data.ptR === null ? '-' : data.ptR.toFixed(3) + ' Ω';
+
+    // 熱電対の補正表
+    for (let i = 0; i < NCH_MAX; i++) {
+      const na = i >= dev.nch;
+      $('row' + i).className = na ? 'na' : '';
+      $('now' + i).textContent = na ? '-' : (data.st[i] === 'OK' ? data.v[i].toFixed(4) + ' mV' : data.st[i]);
+      // 補正前 = 補正後 / ゲイン + オフセット (ファームの式 v = gain×(raw−off) の逆算)
+      $('raw' + i).textContent = na ? '-' : (data.st[i] !== 'OK' ? data.st[i]
+        : cal ? (data.v[i] / cal.tc[i].gain + cal.tc[i].off).toFixed(4) + ' mV' : '-');
+      $('off' + i).textContent = cal ? cal.tc[i].off.toFixed(4) + ' mV' : '-';
+      $('gain' + i).textContent = cal ? cal.tc[i].gain.toFixed(5) : '-';
+      $('st' + i).innerHTML = tcStatus(i, na);
+    }
+    // PT
+    $('ptNow').textContent = data.ptR === null ? '-' : data.ptR.toFixed(3) + ' Ω';
+    $('ptRaw').textContent = (data.ptR === null || !cal) ? '-' : (data.ptR / cal.pt.gain + cal.pt.off).toFixed(3) + ' Ω';
+    $('ptOff').textContent = cal ? cal.pt.off.toFixed(3) + ' Ω' : '-';
+    $('ptGain').textContent = cal ? cal.pt.gain.toFixed(5) : '-';
+    $('ptStat').innerHTML = ptStatus();
+  }
+
+  function runBadge(prefixes) {
+    if (busy && prefixes.includes(busy.cmd)) return badge('b-run', `測定中 ${busy.sec}/${busy.total}秒`);
+    for (const c of prefixes) {
+      const r = lastResult[c];
+      if (r && !r.ok && Date.now() - r.at < 60000) return badge('b-err', 'NG: ' + r.text);
+    }
+    return null;
+  }
+  function tcStatus(i, na) {
+    if (na) return badge('b-no', '未実装');
+    const r = runBadge([`TZ${i + 1}`, `TS${i + 1}`]); if (r) return r;
+    if (!cal) return '-';
+    const z = cal.tcFlags & (1 << i), s = cal.tcFlags & (1 << (8 + i));
+    if (z && s) return badge('b-ok', '補正済');
+    if (z) return badge('b-warn', '0℃のみ');
+    if (s) return badge('b-warn', '500℃のみ');
+    return badge('b-no', '未補正');
+  }
+  function ptStatus() {
+    const r = runBadge(['PZ', 'PS']); if (r) return r;
+    if (!cal) return '-';
+    const f = cal.ptFlags;
+    if ((f & 3) === 3) return badge('b-ok', '補正済');
+    if (f & 1) return badge('b-warn', '0℃のみ');
+    if (f & 2) return badge('b-warn', '100℃のみ');
+    if (f & 4) return badge('b-warn', '旧方式（ショート）');
+    return badge('b-no', '未補正');
+  }
+
+  // ---- 受信した行の処理 ----
+  function onLine(line) {
+    if (!line) return;
+    if (line.startsWith('$D')) {
+      if ($('optData').checked) logLine(line);
+      const f = line.split(',');
+      if (f.length < NCH_MAX + 3) return;
+      for (let i = 0; i < NCH_MAX; i++) {
+        const s = f[1 + i], n = parseFloat(s);
+        if (/^-?\d/.test(s) && isFinite(n)) { data.v[i] = n; data.st[i] = 'OK'; }
+        else { data.v[i] = null; data.st[i] = s; }
+      }
+      const r = parseFloat(f[NCH_MAX + 1]), t = parseFloat(f[NCH_MAX + 2]);
+      data.ptR = isFinite(r) ? r : null;
+      data.ptT = isFinite(t) ? t : null;
+      render();
+      return;
+    }
+    logLine(line, line.startsWith('$NG') ? 'err' : '');
+    if (line.startsWith('$I,')) {
+      const f = line.split(',');
+      dev.fw = f[2]; dev.nch = parseInt(f[3], 10) || 0;
+      $('devinfo').textContent = `ファーム: ${f[1]} ${dev.fw} / ${dev.nch}ch`;
+      render();
+    } else if (line.startsWith('$C,')) {
+      const f = line.split(',').slice(1).map(Number);
+      if (f.length < 2 + NCH_MAX * 2 + 6 || f.some(x => !isFinite(x))) return;
+      const c = { tcFlags: f[0], ptFlags: f[1], tc: [] };
+      for (let i = 0; i < NCH_MAX; i++) c.tc.push({ off: f[2 + i * 2], gain: f[3 + i * 2] });
+      const b = 2 + NCH_MAX * 2;
+      c.pt = { off: f[b], gain: f[b + 1], r1: f[b + 2], r2: f[b + 3], R1: f[b + 4], R2: f[b + 5] };
+      cal = c;
+      render();
+    } else if (line.startsWith('$P,')) {
+      const f = line.split(',');
+      busy = { cmd: f[1], sec: +f[2], total: +f[3] };
+      render();
+    } else if (line.startsWith('$OK,') || line.startsWith('$NG,')) {
+      const f = line.split(','), ok = f[0] === '$OK', cmd = f[1];
+      if (busy && busy.cmd === cmd) busy = null;
+      lastResult[cmd] = { ok, text: ok ? 'OK' : (NG_TEXT[f[2]] || f[2]), at: Date.now() };
+      waiters = waiters.filter(w => { if (w.cmd === cmd) { w.resolve({ ok, reason: f[2] }); return false; } return true; });
+      if (!ok && /^(TZ|TS|PZ|PS)/.test(cmd)) alert(`${cmd} の補正ができませんでした。\n${NG_TEXT[f[2]] || f[2]}`);
+      render();
+    }
+  }
+  function onRx(bytes) {
+    rxBuf += dec.decode(bytes, { stream: true });
+    let k;
+    while ((k = rxBuf.indexOf('\n')) >= 0) {
+      const line = rxBuf.slice(0, k).replace(/\r/g, '').trim();
+      rxBuf = rxBuf.slice(k + 1);
+      onLine(line);
+    }
+    if (rxBuf.length > 4000) rxBuf = '';
+  }
+
+  // ---- ログ ----
+  function ts() {
+    const d = new Date(), p = (n, w = 2) => String(n).padStart(w, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+  }
+  function logLine(text, cls = '') {
+    const log = $('log'), t = ts();
+    const a = document.createElement('span'); a.className = 'ts'; a.textContent = t + '  ';
+    const b = document.createElement('span'); if (cls) b.className = cls; b.textContent = text + '\n';
+    log.appendChild(a); log.appendChild(b);
+    logPlain.push(`${t}  ${text}\n`);
+    while (log.childNodes.length > 4000) log.removeChild(log.firstChild);
+    if (logPlain.length > 20000) logPlain.splice(0, 5000);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // ---- 送信 ----
+  async function sendLine(text, quiet) {
+    const bytes = enc.encode(text + '\r\n');
+    if (mode === 'usb' && writer) await writer.write(bytes);
+    else if (mode === 'ble' && bleChar) {
+      for (let i = 0; i < bytes.length; i += 20) await bleChar.writeValueWithoutResponse(bytes.slice(i, i + 20));
+    } else { alert('接続していません。'); return false; }
+    if (!quiet) logLine('> ' + text, 'tx');
+    return true;
+  }
+  function waitReply(cmd, ms = 3000) {
+    return new Promise(resolve => {
+      const w = { cmd, resolve };
+      waiters.push(w);
+      setTimeout(() => { if (waiters.includes(w)) { waiters = waiters.filter(x => x !== w); resolve({ ok: false, reason: 'TIMEOUT' }); } }, ms);
+    });
+  }
+
+  // ---- 補正ボタン ----
+  function checkReady() {
+    if (!mode) { alert('先に接続してください。'); return false; }
+    if (busy) { alert(`${busy.cmd} の測定中です。終わるまで待ってください。`); return false; }
+    return true;
+  }
+  function calTc(i, k) {
+    if (!checkReady()) return;
+    if (i >= dev.nch) { alert(`CH${i + 1} は基板にありません（未実装）。`); return; }
+    const msg = k === 'z'
+      ? `CH${i + 1} の0℃補正をします。\n\n基準電圧発生器を 0℃（0.000mV、冷接点補償オフ）にして、CH${i + 1} につないでから OK を押してください。\n測定した値はFlashに保存されます。`
+      : `CH${i + 1} の500℃補正をします。\n\n基準電圧発生器を 500℃（${TC_SPAN_MV.toFixed(3)}mV、冷接点補償オフ）にして、CH${i + 1} につないでから OK を押してください。\n測定した値はFlashに保存されます。`;
+    if (!confirm(msg)) return;
+    const cmd = k === 'z' ? `TZ${i + 1}` : `TS${i + 1},${TC_SPAN_MV.toFixed(3)}`;
+    delete lastResult[cmd.split(',')[0]];
+    sendLine(cmd);
+  }
+  function calPt(k) {
+    if (!checkReady()) return;
+    const R = k === 'z' ? PT_R1 : PT_R2, name = k === 'z' ? '0℃' : '100℃';
+    if (!confirm(`PTの${name}補正をします。\n\nダイヤル抵抗器を ${R.toFixed(2)}Ω にしてから OK を押してください。\n測定した値はFlashに保存されます。`)) return;
+    const cmd = (k === 'z' ? 'PZ,' : 'PS,') + R.toFixed(2);
+    delete lastResult[cmd.split(',')[0]];
+    sendLine(cmd);
+  }
+
+  // ---- ファイル ----
+  function calToJson() {
+    return {
+      program: 'RST-13B調整プログラム', programVersion: APP_VER, firmware: dev.fw, nch: dev.nch,
+      savedAt: new Date().toISOString(),
+      tc: cal.tc.map((c, i) => ({ ch: i + 1, off_mV: c.off, gain: c.gain,
+        flags: ((cal.tcFlags >> i) & 1) | (((cal.tcFlags >> (8 + i)) & 1) << 1) })),
+      pt: { off_ohm: cal.pt.off, gain: cal.pt.gain, flags: cal.ptFlags,
+            r1_ohm: cal.pt.r1, r2_ohm: cal.pt.r2, R1_ohm: cal.pt.R1, R2_ohm: cal.pt.R2 }
+    };
+  }
+  async function fileSave() {
+    if (!cal) { alert('補正値をまだ読み込んでいません。接続してから保存してください。'); return; }
+    const j = JSON.stringify(calToJson(), null, 2);
+    const a = document.createElement('a');
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    a.download = `cal_RST13B_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
+    a.href = URL.createObjectURL(new Blob([j], { type: 'application/json' }));
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    logLine(`# 補正値をファイルに保存しました (${a.download})`, 'sys');
+  }
+
+  let pending = null;
+  function validFile(j) {
+    const num = x => typeof x === 'number' && isFinite(x);
+    if (!j || !Array.isArray(j.tc) || j.tc.length !== NCH_MAX || !j.pt) return false;
+    for (const c of j.tc) if (!num(c.off_mV) || !num(c.gain) || !num(c.flags) || c.gain < 0.5 || c.gain > 1.5) return false;
+    const p = j.pt;
+    return ['off_ohm', 'gain', 'flags', 'r1_ohm', 'r2_ohm', 'R1_ohm', 'R2_ohm'].every(k => num(p[k])) && p.gain > 0.5 && p.gain < 1.5;
+  }
+  function addRow(tbl, name, cur, nu, d) {
+    const tr = document.createElement('tr');
+    const same = cur !== null && Math.abs(cur - nu) < Math.pow(10, -d) / 2;
+    if (!same) tr.className = 'diff';
+    for (const t of [name, cur === null ? '-' : cur.toFixed(d), nu.toFixed(d)]) {
+      const td = document.createElement('td'); td.textContent = t;
+      if (t !== name) td.className = 'num';
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+  function fileLoaded(name, j) {
+    if (!validFile(j)) { alert('補正値ファイルの形式が正しくありません。'); return; }
+    if (!cal) { alert('今のFlashの補正値をまだ読んでいません。接続してから読み込んでください。'); return; }
+    pending = j;
+    $('mFile').textContent = `${name}（保存日時 ${j.savedAt || '不明'}、ファーム ${j.firmware || '不明'}）`;
+    const tbl = $('mTable'); tbl.textContent = '';
+    const h = document.createElement('tr');
+    for (const t of ['項目', '今のFlash', 'ファイル']) { const th = document.createElement('th'); th.textContent = t; h.appendChild(th); }
+    tbl.appendChild(h);
+    for (let i = 0; i < NCH_MAX; i++) {
+      const c = cal.tc[i], f = j.tc[i];
+      const curFlags = ((cal.tcFlags >> i) & 1) | (((cal.tcFlags >> (8 + i)) & 1) << 1);
+      if (i >= dev.nch && f.flags === 0 && curFlags === 0) continue;
+      addRow(tbl, `CH${i + 1} オフセット [mV]`, c.off, f.off_mV, 4);
+      addRow(tbl, `CH${i + 1} ゲイン`, c.gain, f.gain, 5);
+      addRow(tbl, `CH${i + 1} 補正済み (1=0℃, 2=500℃, 3=両方)`, curFlags, f.flags, 0);
+    }
+    addRow(tbl, 'PT オフセット [Ω]', cal.pt.off, j.pt.off_ohm, 3);
+    addRow(tbl, 'PT ゲイン', cal.pt.gain, j.pt.gain, 5);
+    addRow(tbl, 'PT 補正済み (1=0℃, 2=100℃, 3=両方)', cal.ptFlags, j.pt.flags, 0);
+    $('mBg').style.display = 'flex';
+  }
+  async function writeFile() {
+    const j = pending; pending = null;
+    $('mBg').style.display = 'none';
+    if (!j) return;
+    if (!checkReady()) return;
+    logLine('# 補正値をFlashに書き込みます…', 'sys');
+    const steps = [];
+    j.tc.forEach((c, i) => steps.push([`WT${i + 1}`, `WT${i + 1},${c.off_mV.toFixed(5)},${c.gain.toFixed(6)},${c.flags & 3}`]));
+    const p = j.pt;
+    steps.push(['WP', `WP,${p.off_ohm.toFixed(4)},${p.gain.toFixed(6)},${p.flags & 7},${p.r1_ohm.toFixed(4)},${p.r2_ohm.toFixed(4)},${p.R1_ohm.toFixed(3)},${p.R2_ohm.toFixed(3)}`]);
+    for (const [cmd, line] of steps) {
+      const w = waitReply(cmd);
+      await sendLine(line, true);
+      const r = await w;
+      if (!r.ok) {
+        logLine(`# ${cmd} でエラー (${r.reason})。Flashには保存していません。`, 'err');
+        alert(`書き込みに失敗しました（${cmd}: ${NG_TEXT[r.reason] || r.reason}）。\nFlashには保存していません。`);
+        sendLine('R', true);      // ボードの RAM はまだ Flash の値に戻っていないので、読み直して表示を合わせる
+        return;
+      }
+    }
+    const w = waitReply('WS', 5000);
+    await sendLine('WS', true);
+    const r = await w;
+    if (r.ok) { logLine('# 補正値をFlashに保存しました', 'sys'); alert('ファイルの補正値をFlashに保存しました。'); }
+    else alert('Flashへの保存の返事がありませんでした。ログを確認してください。');
+  }
+
+  async function clearAll() {
+    if (!checkReady()) return;
+    if (!confirm('補正値をすべて消して、Flashに保存します。\n（熱電対はオフセット0・ゲイン1、PTは未補正に戻ります）\n\n先に「ファイルに保存」でバックアップを取ることをおすすめします。消しますか？')) return;
+    sendLine('CLR');
+  }
+
+  // ---- 接続 (USB) ----
+  function setState(m, label) {
+    mode = m;
+    $('dot').classList.toggle('on', !!m);
+    $('stat').textContent = label || (m ? '接続中' : '未接続');
+    $('btnUsb').disabled = !!m || !('serial' in navigator);
+    $('btnBle').disabled = !!m || !('bluetooth' in navigator);
+    $('btnDisc').disabled = !m;
+  }
+  async function afterConnect() {
+    busy = null; cal = null; dev = { fw: null, nch: 0 };
+    render();
+    setTimeout(async () => { await sendLine('I', true); setTimeout(() => sendLine('R', true), 400); }, 500);
+  }
+  async function connectUsb() {
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: USB_BAUD });
+      writer = port.writable.getWriter();
+      setState('usb', 'USB接続中');
+      logLine(`# USB接続 (${USB_BAUD}bps)`, 'sys');
+      keepReading = true;
+      readUsbLoop();
+      afterConnect();
+    } catch (e) {
+      if (e.name !== 'NotFoundError') logLine('# USB接続エラー: ' + e.message, 'err');
+      await cleanupUsb(); setState(null);
+    }
+  }
+  async function readUsbLoop() {
+    while (port && port.readable && keepReading) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) onRx(value); }
+      } catch (e) {
+        if (keepReading) logLine('# USB受信エラー: ' + e.message, 'err');
+        break;
+      } finally { try { reader.releaseLock(); } catch {} reader = null; }
+    }
+    if (keepReading) { await cleanupUsb(); logLine('# USBが切断されました', 'sys'); setState(null); }
+  }
+  async function cleanupUsb() {
+    keepReading = false;
+    try { if (reader) await reader.cancel(); } catch {}
+    try { if (writer) writer.releaseLock(); } catch {}
+    writer = null;
+    try { if (port) await port.close(); } catch {}
+    port = null;
+  }
+
+  // ---- 接続 (Bluetooth) ----
+  async function connectBle() {
+    try {
+      bleDevice = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'RST13' }], optionalServices: [SPP_SERVICE] });
+      bleDevice.addEventListener('gattserverdisconnected', () => {
+        if (mode === 'ble') logLine('# Bluetoothが切断されました', 'sys');
+        bleDevice = null; bleChar = null; setState(null);
+      });
+      $('stat').textContent = '接続しています…';
+      const server = await bleDevice.gatt.connect();
+      const svc = await server.getPrimaryService(SPP_SERVICE);
+      bleChar = await svc.getCharacteristic(SPP_DATA);
+      bleChar.addEventListener('characteristicvaluechanged', ev => {
+        const v = ev.target.value; onRx(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+      });
+      await bleChar.startNotifications();
+      setState('ble', 'Bluetooth接続中');
+      logLine(`# Bluetooth接続 (${bleDevice.name || bleDevice.id})`, 'sys');
+      afterConnect();
+    } catch (e) {
+      if (e.name !== 'NotFoundError') logLine('# Bluetooth接続エラー: ' + e.message, 'err');
+      if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+      bleDevice = null; bleChar = null; setState(null);
+    }
+  }
+  async function disconnect() {
+    if (mode === 'usb') { await cleanupUsb(); logLine('# USBを切断しました', 'sys'); }
+    if (mode === 'ble' && bleDevice) { const d = bleDevice; mode = null; d.gatt.disconnect(); logLine('# Bluetoothを切断しました', 'sys'); }
+    setState(null);
+  }
+
+  // ---- 初期化 ----
+  buildUi();
+  $('btnUsb').onclick = connectUsb;
+  $('btnBle').onclick = connectBle;
+  $('btnDisc').onclick = disconnect;
+  $('optCj').onchange = render;
+  $('btnPtZ').onclick = () => calPt('z');
+  $('btnPtS').onclick = () => calPt('s');
+  $('btnFileSave').onclick = fileSave;
+  $('btnFileLoad').onclick = () => { if (!mode || !cal) { alert('先に接続してください（今のFlashの値と比べるため）。'); return; } $('fileIn').value = ''; $('fileIn').click(); };
+  $('fileIn').onchange = async () => {
+    const f = $('fileIn').files[0]; if (!f) return;
+    try { fileLoaded(f.name, JSON.parse(await f.text())); }
+    catch { alert('補正値ファイルを読めませんでした（JSONの形式ではありません）。'); }
+  };
+  $('mNo').onclick = () => { pending = null; $('mBg').style.display = 'none'; };
+  $('mYes').onclick = writeFile;
+  $('btnClr').onclick = clearAll;
+  $('btnSend').onclick = () => { const t = $('txt').value.trim(); if (t) { sendLine(t); $('txt').value = ''; } };
+  $('txt').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSend').click(); });
+  $('btnLogClear').onclick = () => { $('log').textContent = ''; logPlain = []; };
+  $('btnLogSave').onclick = () => {
+    const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
+    a.download = `rst13b_adjust_log_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`;
+    a.href = URL.createObjectURL(new Blob([logPlain.join('')], { type: 'text/plain' }));
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  setInterval(render, 5000);           // NG表示の時間切れを反映
+
+  {
+    const hasSerial = 'serial' in navigator, hasBle = 'bluetooth' in navigator;
+    let msg = '';
+    if (!window.isSecureContext)
+      msg = 'このページは https で開いていないため、USB と Bluetooth が使えません。PC は https://malcom-x/rst13b/adjust.html で開いてください。'
+          + 'スマホ（Android の Chrome）は、chrome://flags の「Insecure origins treated as secure」にこのページのアドレス（例: http://192.168.160.1）を登録すると Bluetooth が使えます。';
+    else if (!hasSerial && hasBle) msg = 'このブラウザでは USB 接続は使えません。「Bluetoothで接続」を使ってください。';
+    else if (hasSerial && !hasBle) msg = 'このブラウザでは Bluetooth は使えません。「USBで接続」を使ってください。';
+    else if (!hasSerial && !hasBle) msg = 'このブラウザでは USB と Bluetooth が使えません。PC は Chrome か Edge、スマホは Android の Chrome で開いてください（iPhone・iPad は非対応）。';
+    if (msg) { $('warn').style.display = 'block'; $('warn').textContent = msg; }
+  }
+  setState(null);
+  render();
+  logLine('# 「USBで接続」(COM14) または「Bluetoothで接続」(RST13-MON) を押してください', 'sys');
+
+  // 動作確認用 (ブラウザのコンソールから受信行を流し込める)
+  window.__rst13bFeed = line => onLine(line);
+  window.__rst13bDev = (fw, n) => onLine(`$I,RST-13B,${fw},${n}`);
+  window.__rst13bFile = (name, j) => fileLoaded(name, j);
+  window.__rst13bCalJson = () => cal && calToJson();
+})();
+</script>
+</body>
+</html>
