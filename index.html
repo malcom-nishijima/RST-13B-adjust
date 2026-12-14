@@ -680,8 +680,8 @@
     const hasSerial = 'serial' in navigator, hasBle = 'bluetooth' in navigator;
     let msg = '';
     if (!window.isSecureContext)
-      msg = 'このページは https で開いていないため、USB と Bluetooth が使えません。PC は https://malcom-x/rst13b/adjust.html で開いてください。'
-          + 'スマホ（Android の Chrome）は、chrome://flags の「Insecure origins treated as secure」にこのページのアドレス（例: http://192.168.160.1）を登録すると Bluetooth が使えます。';
+      msg = 'このページは https で開いていないため、USB と Bluetooth が使えません。'
+          + 'https://malcom-nishijima.github.io/RST-13B-adjust/ （スマホ・PC どちらでも可）か、社内の PC なら https://malcom-x/rst13b/adjust.html で開いてください。';
     else if (!hasSerial && hasBle) msg = 'このブラウザでは USB 接続は使えません。「Bluetoothで接続」を使ってください。';
     else if (hasSerial && !hasBle) msg = 'このブラウザでは Bluetooth は使えません。「USBで接続」を使ってください。';
     else if (!hasSerial && !hasBle) msg = 'このブラウザでは USB と Bluetooth が使えません。PC は Chrome か Edge、スマホは Android の Chrome で開いてください（iPhone・iPad は非対応）。';
